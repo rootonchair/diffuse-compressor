@@ -147,6 +147,38 @@ that exports the same model-specific layout:
 | FLUX.2 [klein] 9B | `examples/text_to_image/data_free/quantize_flux2_klein_9b.py` | `svdq-<precision>_r32-flux2-klein-9b-datafree.safetensors` |
 | LTX-2.3 | `examples/text_to_video/data_free/quantize_ltx2_3.py` | `svdq-<precision>_r32-ltx2.3-datafree.safetensors` |
 | LTX-2.3 Distilled | `examples/text_to_video/data_free/quantize_ltx2_3_distilled.py` | `svdq-<precision>_r32-ltx2.3-distilled-datafree.safetensors` |
+| pi-H3 (few-step MiniMax-H3) | `examples/text_to_video/data_free/quantize_pi_h3.py` | `svdq-<precision>_r32-<adapter>-datafree.safetensors` |
+
+pi-H3 ships as adapters on a pruned MiniMax-H3 transformer. Its script merges
+the adapter chosen with `--adapter` into the base weights before quantizing, so
+the checkpoint needs no LoRA at inference. It needs
+[LakonLab](https://github.com/Lakonik/LakonLab) for the transformer class.
+
+`examples/text_to_video/data_free/quantize_pi_h3_text_encoder.py` quantizes the
+Qwen3-VL text encoder to bitsandbytes NF4 (about 49 to 16 GiB). The vision tower
+stays in bf16. Load the output folder with `from_pretrained`.
+
+| Checkpoint | nunchaku-lite | Diffusers' Nunchaku loader |
+| --- | --- | --- |
+| NVFP4 | yes | yes |
+| INT4 | yes | yes |
+| INT4 with `--hadamard` | yes | no, it does not apply the rotation |
+
+Both routes use LakonLab's transformer class. For the Diffusers route, put the
+checkpoint in a folder as `diffusion_pytorch_model.safetensors`, next to the
+adapter's `config.json` with a `quantization_config` entry from
+`build_diffusers_quantization_config(checkpoint)`
+(`examples/convert_nunchaku_lite_diffusers.py`), and call `from_pretrained`.
+
+With nunchaku-lite 0.6.1 or Diffusers 0.40.0, make the inputs of the quantized
+layers contiguous. LakonLab passes `ff.net.2` a strided slice, and the W4A4
+kernel then returns wrong values without an error:
+
+```python
+for module in transformer.modules():
+    if type(module).__name__ == "SVDQW4A4Linear":
+        module.register_forward_pre_hook(lambda m, args: (args[0].contiguous(), *args[1:]))
+```
 
 Any other Diffusers model can use the generic `data_free/quantize_hf.py`
 (`examples/text_to_image/data_free/quantize_hf.py` or
