@@ -65,6 +65,19 @@ def test_build_diffusers_config_rejects_structural_patches(tmp_path):
         build_diffusers_quantization_config(checkpoint)
 
 
+@pytest.mark.parametrize("rotated_by", ["format_version", "op_options"])
+def test_build_diffusers_config_rejects_rotated_checkpoint(tmp_path, rotated_by):
+    checkpoint = tmp_path / "model.safetensors"
+    manifest = _manifest(precision="int4")
+    if rotated_by == "format_version":
+        manifest["nunchaku_format_version"] = 2
+    else:
+        manifest["targets"][0]["op_options"] = {"rotation": {"type": "hadamard"}}
+    _checkpoint(checkpoint, manifest)
+    with pytest.raises(ValueError, match="rotated"):
+        build_diffusers_quantization_config(checkpoint)
+
+
 def test_build_diffusers_config_rejects_missing_tensor(tmp_path):
     checkpoint = tmp_path / "model.safetensors"
     manifest = _manifest(precision="int4", op="awq_w4a16")
