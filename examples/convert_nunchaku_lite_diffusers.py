@@ -49,6 +49,16 @@ def build_diffusers_quantization_config(
         raise ValueError("Diffusers packaging requires runtime_manifest component='transformer'")
     if manifest.get("structural_patches"):
         raise ValueError("Diffusers Nunchaku loading does not support runtime manifest structural patches")
+    # Diffusers' quantized layers have no input rotation: a rotated (--hadamard) checkpoint would load
+    # without error and generate noise. Version 2 manifests mark rotated targets.
+    if manifest.get("nunchaku_format_version", 1) != 1 or any(
+        isinstance(target, dict) and (target.get("op_options") or {}).get("rotation")
+        for target in manifest.get("targets") or ()
+    ):
+        raise ValueError(
+            "Diffusers Nunchaku loading does not support rotated (--hadamard) checkpoints; "
+            "load them with nunchaku-lite instead"
+        )
     targets = manifest.get("targets")
     if not isinstance(targets, list) or not targets:
         raise ValueError("Runtime manifest must contain at least one target")
